@@ -98,6 +98,11 @@ python3 -m http.server 8000
 
 弹窗内必填：姓名、年龄（自动带出页面年龄）、科室、床号、登记号、每种药物的疗程；剂量 / 频次 / 给药途径选填；过敏史选填（留空则表内留横线供手写）。
 
+弹窗底部有一个默认勾选的选项「在“用药建议及反馈”列填入药学干预 + 药学监护 + 可替换药物」：
+
+- 勾选：第三列自动写入每类药物的问题与处理建议（Beers 原文），并附「监护」（监测指标与随访提示）和「可替换」（替代方向），每类最多 3 条，超出部分提示“见扫码页明细”。**「反馈」内容始终留空**，供药师手写签字。
+- 取消勾选：第三列完全留空，回到与院内表单一致的空白格式（2 页）。含建议时约 4 页。
+
 自动生成的内容：
 
 | 表单部分 | 来源 |
@@ -122,7 +127,7 @@ python3 -m http.server 8000
 
 ## 部署到 GitHub Pages
 
-1. 新建仓库（如 `beers-2023`），将本目录 10 个文件全部上传到仓库根目录（`index.html`、`data.js`、`supp.js`、`allergy.js`、`qrcode.js`、`engine.js`、`app.js`、`account.js`、`docx.js`、`export.js`、`README.md`）。缺文件会出现白屏或按钮缺失：脚本加载顺序为 data → supp → engine → allergy → qrcode → app → docx → account → export。
+1. 新建仓库（如 `beers-2023`），将本目录 11 个文件全部上传到仓库根目录（`index.html`、`data.js`、`supp.js`、`allergy.js`、`care.js`、`qrcode.js`、`engine.js`、`app.js`、`docx.js`、`account.js`、`export.js`、`README.md`）。缺文件会出现白屏或按钮缺失：脚本加载顺序为 data → supp → engine → allergy → care → qrcode → app → docx → account → export。
 
 2. 仓库 **Settings → Pages**
    - Source: `Deploy from a branch`
@@ -158,6 +163,7 @@ python3 -m http.server 8000
 | `engine.js` | 匹配引擎：规则命中、组合规则、肾功能阈值、分级与统计（纯函数，可单测） |
 | `app.js` | 交互层：药物检索、疾病选择、情境开关、结果渲染、复制／打印 |
 | `allergy.js` | 通用项目：过敏史交叉过敏知识库与匹配（6 类，含完整核对清单） |
+| `care.js` | 药学监护要点与可替换药物（按药名关键词 + 类目兜底，非原文，供“用药建议”使用） |
 | `supp.js` | 补充提示层：非 Beers 的说明书要点（可整体删除，删除即回到纯 Beers） |
 | `qrcode.js` | 本地二维码库（MIT），供“手机扫码使用” |
 | `account.js` | 本机档案：可选登录、病例保存与载入（纯前端 localStorage） |

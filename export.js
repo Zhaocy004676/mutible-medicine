@@ -45,6 +45,9 @@
     + '.ex-tbl input:focus{outline:none;background:#fff;border-color:#b3264a;box-shadow:0 0 0 2px rgba(179,38,74,.1)}'
     + '.ex-tbl input.bad{background:#fdf0f2;border-color:#c81e3b}'
     + '.ex-tbl th.req::after{content:" *";color:#b3264a}'
+    + '.ex-chk{display:flex;gap:8px;align-items:flex-start;margin:12px 0 0;padding:9px 11px;border:1px solid #e6d3da;border-radius:8px;background:#fdf7f9;font-size:12px;color:#6a5a60;line-height:1.6;cursor:pointer}'
+    + '.ex-chk input{margin-top:2px;flex:none;accent-color:#8f1636}'
+    + '.ex-chk b{color:#8f1636}'
     + '.ex-note{font-size:11.5px;color:#9b8690;line-height:1.65;margin-top:12px;background:#fdf8f9;border-left:3px solid #f0d3dc;padding:8px 10px;border-radius:0 6px 6px 0}'
     + '.ex-foot{display:flex;gap:9px;justify-content:flex-end;padding:12px 20px 16px;border-top:1px solid #f2e2e8}'
     + '.ex-foot button{font:inherit;font-size:13px;padding:9px 16px;border-radius:8px;cursor:pointer;border:1px solid #e6d3da;background:#fff;color:#6a5a60}'
@@ -68,10 +71,12 @@
       '<button class="ex-x" type="button" id="exClose" title="关闭">✕</button></div>' +
       '<div class="ex-body">' +
       '<div class="ex-grid" id="exGrid"></div>' +
+      '<label class="ex-chk"><input type="checkbox" id="exFillAdvice" checked>' +
+      '<span>「用药建议及反馈」列自动填入<b>药学干预 + 药学监护 + 可替换药物</b>（「反馈」仍留空供手写）</span></label>' +
       '<div class="ex-sub"><b>三、医嘱单</b><span id="exDrugHint"></span></div>' +
       '<div class="ex-scroll"><table class="ex-tbl" id="exDrugTbl"></table></div>' +
-      '<div class="ex-note">评估日期、诊断、性别、筛查结论等由当前页面自动生成；' +
-      '「用药建议及反馈」列按你的要求留空，便于药师手写。星级 ● 为必填项。</div>' +
+      '<div class="ex-note">评估日期、诊断、性别、筛查结论等由当前页面自动生成。星级 ● 为必填项。' +
+      '监护与替代内容参考说明书与共识整理，页内已标注“非原文”。</div>' +
       '</div>' +
       '<div class="ex-foot"><button type="button" id="exCancel">取消</button>' +
       '<button type="button" class="go" id="exGo">生成 Word</button></div>' +
@@ -188,6 +193,8 @@
       rows.push(cell);
     });
     o.drugRows = rows;
+    var fa = $('#exFillAdvice');
+    o.fillAdvice = fa ? fa.checked : true;
     o.bad = bad;
     return o;
   }
@@ -267,21 +274,25 @@
     /* 四、多重用药综合评估表 */
     b += H('四、多重用药综合评估表');
     var buckets = bucketize(res, APP.allergy ? APP.allergy() : null);
+    var W = o.fillAdvice ? [2350, 3500, 3220] : W_EVAL;
+    var third = function (b) {
+      return C(o.fillAdvice ? adviceText(b) : '', { w: W[2], sz: 17, valign: 'top' });
+    };
     var evalRows = [
-      C('□ 医嘱合理性\n（适应症、用法用量、给药途径等）', { w: W_EVAL[0], sz: 19 }) +
-      C(buckets.reason, { w: W_EVAL[1], sz: 18 }) + C('', { w: W_EVAL[2], sz: 19 }),
-      C('□ 多重用药潜在风险评估\n（相互作用、潜在不适当用药等）', { w: W_EVAL[0], sz: 19 }) +
-      C(buckets.multi, { w: W_EVAL[1], sz: 18 }) + C('', { w: W_EVAL[2], sz: 19 }),
-      C('□ 个体化评估\n（TDM、肝肾功能异常、特殊人群、患者偏好、依从性、其他）', { w: W_EVAL[0], sz: 19 }) +
-      C(buckets.indiv, { w: W_EVAL[1], sz: 18 }) + C('', { w: W_EVAL[2], sz: 19 }),
-      C('□ 安全性评估\n（不良反应评估）', { w: W_EVAL[0], sz: 19 }) +
-      C(buckets.safety, { w: W_EVAL[1], sz: 18 }) + C('', { w: W_EVAL[2], sz: 19 })
+      C('□ 医嘱合理性\n（适应症、用法用量、给药途径等）', { w: W[0], sz: 19 }) +
+      C(buckets.reason.text, { w: W[1], sz: 18, valign: 'top' }) + third(buckets.reason),
+      C('□ 多重用药潜在风险评估\n（相互作用、潜在不适当用药等）', { w: W[0], sz: 19 }) +
+      C(buckets.multi.text, { w: W[1], sz: 18, valign: 'top' }) + third(buckets.multi),
+      C('□ 个体化评估\n（TDM、肝肾功能异常、特殊人群、患者偏好、依从性、其他）', { w: W[0], sz: 19 }) +
+      C(buckets.indiv.text, { w: W[1], sz: 18, valign: 'top' }) + third(buckets.indiv),
+      C('□ 安全性评估\n（不良反应评估）', { w: W[0], sz: 19 }) +
+      C(buckets.safety.text, { w: W[1], sz: 18, valign: 'top' }) + third(buckets.safety)
     ];
     var eh = { b: true, align: 'center', fill: 'F6E8EC', sz: 19, keep: true };
-    var ehead = C('项目名称', Object.assign({ w: W_EVAL[0] }, eh)) +
-      C('医嘱', Object.assign({ w: W_EVAL[1] }, eh)) +
-      C('用药建议及反馈', Object.assign({ w: W_EVAL[2] }, eh));
-    b += T([ehead].concat(evalRows), W_EVAL);
+    var ehead = C('项目名称', Object.assign({ w: W[0] }, eh)) +
+      C('医嘱', Object.assign({ w: W[1] }, eh)) +
+      C('用药建议及反馈', Object.assign({ w: W[2] }, eh));
+    b += T([ehead].concat(evalRows), W);
 
     /* 脚注 */
     b += DXp('评估依据：2023 AGS Beers Criteria®（J Am Geriatr Soc. 2023;71(7):2052-2081）；' +
@@ -362,11 +373,44 @@
     var safetyExtra = extras.join('\n');
 
     return {
-      reason: block(g.reason),
-      multi: block(g.multi),
-      indiv: block(g.indiv, indivExtra.join('；')),
-      safety: block(g.safety, safetyExtra)
+      reason: { text: block(g.reason), items: g.reason },
+      multi: { text: block(g.multi), items: g.multi },
+      indiv: { text: block(g.indiv, indivExtra.join('；')), items: g.indiv },
+      safety: { text: block(g.safety, safetyExtra), items: g.safety }
     };
+  }
+
+  /* 「用药建议及反馈」列：仅生成建议 / 监护 / 可替换，反馈留空 */
+  function adviceText(b) {
+    if (!b || !b.items || !b.items.length) return '';
+    var CR = window.BeersCare;
+    var seen = {}, out = [], n = 0;
+    b.items.forEach(function (f) {
+      if (n >= 3) return;
+      var key = f.drugLabel;
+      if (seen[key]) return;
+      seen[key] = 1;
+      n++;
+      var line = n + '. ' + cut(f.drugLabel, 18) + '：' + cut(f.advice, 56);
+      if (CR && window.BeersApp && window.BeersApp.drugList) {
+        var dl = window.BeersApp.drugList();
+        var hit = dl.filter(function (d) { return f.drugIds.indexOf(d.id) >= 0; })[0];
+        var c = CR.forDrug(hit);
+        if (c) {
+          line += '\n　监护：' + cut(c.mon, 52);
+          var alt = f.alt || c.alt;
+          if (alt) line += '\n　可替换：' + cut(alt, 48);
+        }
+      }
+      out.push(line);
+    });
+    if (b.items.length > n) out.push('（其余 ' + (b.items.length - n) + ' 条见扫码页明细）');
+    return out.join('\n');
+  }
+
+  function cut(s, n) {
+    s = String(s == null ? '' : s);
+    return s.length > n ? s.slice(0, n) + '…' : s;
   }
 
   /* ---------------- 启动 ---------------- */

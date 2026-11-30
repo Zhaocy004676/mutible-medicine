@@ -6,6 +6,7 @@
 
   var D = window.BEERS;
   var E = window.BeersEngine;
+  var CR = window.BeersCare || null;
 
   /* 合并补充层（非 Beers）：药物、开关与规则；supp.js 缺失时自动跳过 */
   var SUPP = window.BEERS_SUPP || null;
@@ -487,6 +488,25 @@
     });
   }
 
+  /* 药学监护 + 可替换药物：优先用已整理条目，缺失时回落到 care.js */
+  function careOf(f) {
+    if (!CR) return null;
+    var d = f.drugIds && f.drugIds.length ? drugById(f.drugIds[0]) : null;
+    return CR.forDrug(d);
+  }
+
+  function careBlock(f) {
+    var c = careOf(f);
+    if (!c) return '';
+    var alt = f.alt || c.alt;
+    var html = '<div class="f-block care"><h4>药学监护<span class="nonorig">非原文 · ' + esc(c.src) + '</span></h4><p>' + esc(c.mon) + '</p></div>';
+    if (alt) {
+      html += '<div class="f-block alt"><h4>可替换药物 / 替代方向<span class="nonorig">' +
+        (f.alt ? '非原文 · 本工具补充' : '非原文 · ' + esc(c.src)) + '</span></h4><p>' + esc(alt) + '</p></div>';
+    }
+    return html;
+  }
+
   function groupCard(g, i) {
     var head = '<span class="f-title"><b>' + esc(g.label) + '</b>' + (g.en ? '<em>' + esc(g.en) + '</em>' : '') + '</span>' +
       (g.items.length > 1 ? '<span class="cnt">' + g.items.length + ' 条</span>' : '') +
@@ -500,7 +520,7 @@
         (f.extra ? '<div class="f-extra">' + esc(f.extra) + '</div>' : '') +
         '<div class="f-block"><h4>风险</h4><p>' + esc(f.risk) + '</p></div>' +
         '<div class="f-block advice"><h4>药学干预</h4><p>' + esc(f.advice) + '</p></div>' +
-        (f.alt ? '<div class="f-block alt"><h4>可考虑替代方向<span class="nonorig">非原文 · 本工具补充</span></h4><p>' + esc(f.alt) + '</p></div>' : '') +
+        careBlock(f) +
         (f.nonstd
           ? '<div class="f-foot supp-foot"><span>来源：<b>' + esc(f.src || '药品说明书') + '</b>（非 Beers 原文，未经系统评价）</span></div>'
           : '<div class="f-foot"><span>证据质量：<b>' + esc(f.q || '—') + '</b></span><span>推荐强度：<b>' + esc(f.s || '—') + '</b></span></div>') +
@@ -517,18 +537,29 @@
     res.findings.forEach(function (f) {
       if (f.level === 'low') return;
       if (f.drugIds.length > 1) {
-        combos.push({ drug: f.drugLabel, level: f.level, text: f.advice, count: f.drugIds.length, combo: true });
+        combos.push({ drug: f.drugLabel, level: f.level, text: f.advice + actionTail(f), count: f.drugIds.length, combo: true });
         return;
       }
       var id = f.drugIds[0];
       var pref = f.nonstd ? '【补充·说明书】' : '';
-      if (!map[id]) { map[id] = { drug: f.drugLabel, level: f.level, text: pref + f.advice, count: 1, combo: false }; order.push(id); return; }
+      var txt = pref + f.advice + actionTail(f);
+      if (!map[id]) { map[id] = { drug: f.drugLabel, level: f.level, text: txt, count: 1, combo: false }; order.push(id); return; }
       map[id].count++;
       if (LV_ORDER[f.level] < LV_ORDER[map[id].level]) map[id].level = f.level;
-      if (!f.nonstd && map[id].text.indexOf('【补充·说明书】') === 0) map[id].text = f.advice;
+      if (!f.nonstd && map[id].text.indexOf('【补充·说明书】') === 0) map[id].text = txt;
     });
     var arr = order.map(function (id) { return map[id]; }).concat(combos);
     return arr.sort(function (a, b) { return LV_ORDER[a.level] - LV_ORDER[b.level]; });
+  }
+
+  /* 干预清单尾部：追加药学监护与可替换药物（非原文，单独标注） */
+  function actionTail(f) {
+    var c = careOf(f);
+    if (!c) return '';
+    var alt = f.alt || c.alt;
+    var s = '　【监护】' + c.mon;
+    if (alt) s += '　【可替换】' + alt;
+    return s;
   }
 
   function actionsText(res) {
@@ -568,6 +599,12 @@
       lines.push((i + 1) + '. [' + (f.nonstd ? '补充·非标准' : f.table) + '][' + E.LEVEL_LABEL[f.level] + '] ' + f.drugLabel + ' — ' + f.title);
       lines.push('   风险：' + f.risk);
       lines.push('   干预：' + f.advice);
+      var cc = careOf(f);
+      if (cc) {
+        lines.push('   监护（非原文）：' + cc.mon);
+        var aa = f.alt || cc.alt;
+        if (aa) lines.push('   可替换药物（非原文）：' + aa);
+      }
       lines.push(f.nonstd
         ? '   来源：' + (f.src || '药品说明书') + '（非 Beers 原文，未经系统评价）'
         : '   证据质量：' + (f.q || '—') + '；推荐强度：' + (f.s || '—'));
