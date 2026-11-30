@@ -21,12 +21,21 @@
   var CATS = ['全部', '抗组胺药', '心血管与抗血栓', '中枢神经系统', '内分泌', '消化系统', '镇痛与肌松', '泌尿系统', '抗感染药', '抗病毒药', '呼吸系统', '骨骼与代谢', '电解质与营养', '中成药与植物药', '其他', '已移出主表（表8）'];
   var CAT_ALIAS = { '抗组胺药': '抗组胺药', '心血管与抗血栓': '心血管与抗血栓' };
 
+  var lastRes = null;   /* 最近一次评估结果，供评估表导出使用 */
+
   var state = {
     age: '', sex: '', setting: 'outpatient',
     crcl: '', egfr: '',
     diseases: [], drugs: [], flags: {},
+    allergy: '', dxText: '',
     cat: '全部', query: '', evaluated: false, supp: true
   };
+
+  /* 过敏史快捷标签：点一下把关键词填进过敏史 */
+  var ALLERGY_TAGS = [
+    ['青霉素类', '青霉素'], ['头孢类', '头孢'], ['磺胺类', '磺胺'],
+    ['含硫药物', '含硫药物'], ['阿司匹林/NSAIDs', '阿司匹林'], ['碘造影剂', '碘造影剂']
+  ];
 
   /* ---------- 工具 ---------- */
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -46,7 +55,8 @@
       localStorage.setItem(LS_KEY, JSON.stringify({
         age: state.age, sex: state.sex, setting: state.setting,
         crcl: state.crcl, egfr: state.egfr,
-        diseases: state.diseases, drugs: state.drugs, flags: state.flags, supp: state.supp
+        diseases: state.diseases, drugs: state.drugs, flags: state.flags, supp: state.supp,
+        allergy: state.allergy, dxText: state.dxText
       }));
     } catch (e) { /* 忽略存储失败 */ }
   }
@@ -101,6 +111,30 @@
     $('#setting').value = state.setting;
     $('#crcl').value = state.crcl;
     $('#egfr').value = state.egfr;
+    var at = $('#allergyText'), dt = $('#dxText');
+    if (at) at.value = state.allergy || '';
+    if (dt) dt.value = state.dxText || '';
+    renderAllergyTags();
+  }
+
+  function renderAllergyTags() {
+    var box = $('#allergyChips');
+    if (!box) return;
+    box.innerHTML = '';
+    ALLERGY_TAGS.forEach(function (p) {
+      var b = el('button', 'mini', esc(p[0]));
+      b.type = 'button';
+      b.title = '填入“' + p[1] + '”';
+      b.addEventListener('click', function () {
+        var t = state.allergy || '';
+        if (t.indexOf(p[1]) < 0) t = t ? t.replace(/[、,，]\s*$/, '') + '、' + p[1] : p[1];
+        state.allergy = t;
+        var at = $('#allergyText');
+        if (at) at.value = t;
+        save(); refreshAllergy();
+      });
+      box.appendChild(b);
+    });
   }
 
   function renderDiseaseChips() {
@@ -265,6 +299,7 @@
   };
 
   function renderResults(res) {
+    lastRes = res;
     var box = $('#results');
     var v = VERDICT[res.overall];
     var html = '';
@@ -294,6 +329,9 @@
       metric('中枢活性类别', res.metrics.cnsClassCount + ' 类', res.metrics.cnsClassCount >= 3 ? 'warn' : '') +
       metric('肾功能', res.metrics.renalApplied ? '已纳入' : '未填写', res.metrics.renalApplied ? '' : 'muted') +
       '</div>';
+
+    /* 通用项目：过敏史交叉提示（与 Beers 无关，单独成卡） */
+    html += allergyCardHtml();
 
     /* 提示 */
     if (res.notes.length) {
@@ -360,6 +398,70 @@
     if (cr) cr.addEventListener('click', function () { copyText(reportText(res)); });
     var pb = $('#printBtn2');
     if (pb) pb.addEventListener('click', function () { window.print(); });
+  }
+
+  /* ---------- 通用项目：过敏史交叉提示 ---------- */
+  function allergyCardHtml() {
+    var A = window.BeersAllergy;
+    if (!A) return '';
+    var text = (state.allergy || '').trim();
+    var r = A.evaluate(text, selectedDrugs());
+
+    var head = '<div class="al-head"><span class="al-title">过敏史 · 交叉过敏提示</span>' +
+      '<span class="al-sub">通用项目 · 非 Beers 原文，参考说明书与共识整理</span>' +
+      (r.any ? '<span class="lv ' + (r.worst || 'low') + '">' +
+        (r.uniqCount ? '命中当前用药 ' + r.uniqCount + ' 种' : '当前用药未命中') + '</span>' : '') +
+      '</div>';
+
+    if (!text) {
+      return '<div class="al-card" id="allergyCard">' + head +
+        '<div class="al-mech" style="margin-bottom:0">尚未填写过敏史。填写后自动核对：青霉素 / 头孢类交叉、磺胺与含硫药物、阿司匹林-NSAIDs、碘造影剂等。</div>' +
+        '</div>';
+    }
+
+    if (!r.any) {
+      return '<div class="al-card" id="allergyCard">' + head +
+        '<div class="al-mech">已记录：<b>' + esc(text) + '</b></div>' +
+        '<div class="al-ok">未识别到可自动核对的药物类别（支持：青霉素类、头孢菌素类、磺胺/含磺酰基、含硫原子药物、阿司匹林/NSAIDs、碘造影剂）。请人工核对具体品种与反应类型。</div>' +
+        '</div>';
+    }
+
+    var body = r.matched.map(function (m) {
+      var hits = m.hits.length
+        ? '<div class="al-hits">' + m.hits.map(function (h) {
+            return '<div class="al-hit"><span class="lv ' + h.lv + '">' + ({ high: '避免', mid: '慎用', low: '低风险' })[h.lv] + '</span>' +
+              ' <b>' + esc(h.cn) + '</b> <span>· ' + esc(h.group) + '</span></div>';
+          }).join('') + '</div>'
+        : '<div class="al-hits"><div class="al-ok">当前用药中未包含该类别药物</div></div>';
+
+      var groups = m.groups.map(function (g) {
+        return '<div class="al-g"><span class="lv ' + g.lv + '">' + ({ high: '高', mid: '中', low: '低' })[g.lv] + '</span><b>' + esc(g.title) + '</b>' +
+          (g.note ? '<br><i>' + esc(g.note) + '</i>' : '') +
+          '<br><i>' + esc(g.drugs.join('、')) + '</i></div>';
+      }).join('');
+      var n = m.groups.reduce(function (s, g) { return s + g.drugs.length; }, 0);
+
+      return '<div class="al-item">' +
+        '<div class="al-name">' + esc(m.label) +
+        m.hitKw.map(function (k) { return '<span class="al-kw">识别：' + esc(k) + '</span>'; }).join('') +
+        '</div>' +
+        '<div class="al-mech">' + esc(m.mech) + '</div>' + hits +
+        '<div class="al-adv">' + esc(m.advice) + '</div>' +
+        '<details class="al-more"><summary>该类完整核对清单（' + m.groups.length + ' 组 / ' + n + ' 种，打印时不显示）</summary>' + groups + '</details>' +
+        '</div>';
+    }).join('');
+
+    return '<div class="al-card" id="allergyCard">' + head + body + '</div>';
+  }
+
+  function refreshAllergy() {
+    var old = document.getElementById('allergyCard');
+    if (!old) return;
+    var html = allergyCardHtml();
+    if (!html) return;
+    var tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    old.parentNode.replaceChild(tmp.firstChild, old);
   }
 
   function metric(label, value, cls) {
@@ -448,6 +550,16 @@
       return dz ? dz.label : id;
     }).join('、') || '未选择'));
     lines.push('用药：' + (selectedDrugs().map(function (d) { return d.cn; }).join('、') || '未选择'));
+    if ((state.allergy || '').trim()) lines.push('过敏史：' + state.allergy.trim());
+    var alr = (window.BeersAllergy && (state.allergy || '').trim())
+      ? window.BeersAllergy.evaluate(state.allergy, selectedDrugs()) : null;
+    if (alr && alr.any) {
+      alr.matched.forEach(function (m) {
+        lines.push('交叉过敏提示（非 Beers）：' + m.label + ' → ' +
+          (m.hits.length ? m.hits.map(function (h) { return h.cn + '（' + ({ high: '避免', mid: '慎用', low: '低风险' })[h.lv] + '：' + h.group + '）'; }).join('；')
+            : '当前用药未包含该类别'));
+      });
+    }
     lines.push('');
     lines.push('结论：' + v.tag + '（高 ' + res.counts.high + ' / 中 ' + res.counts.mid + ' / 低 ' + res.counts.low + '）');
     if (res.suppCount) lines.push('补充提示（非 Beers，参考说明书）：' + res.suppCount + ' 条，未计入上述等级');
@@ -512,6 +624,20 @@
     $('#crcl').addEventListener('input', function (e) { state.crcl = e.target.value; save(); autoEval(); });
     $('#egfr').addEventListener('input', function (e) { state.egfr = e.target.value; save(); autoEval(); });
 
+    var at = $('#allergyText');
+    if (at) {
+      var atT = null;
+      at.addEventListener('input', function (e) {
+        state.allergy = e.target.value; save();
+        clearTimeout(atT);
+        atT = setTimeout(refreshAllergy, 220);
+      });
+    }
+    var dt = $('#dxText');
+    if (dt) {
+      dt.addEventListener('input', function (e) { state.dxText = e.target.value; save(); });
+    }
+
     $('#drugSearch').addEventListener('input', function (e) {
       state.query = e.target.value; renderDrugList();
     });
@@ -524,6 +650,7 @@
       state.age = ''; state.sex = ''; state.setting = 'outpatient';
       state.crcl = ''; state.egfr = ''; state.diseases = []; state.drugs = [];
       state.flags = {}; state.evaluated = false; state.supp = true;
+      state.allergy = ''; state.dxText = '';
       var cs2 = $('#chkSupp'); if (cs2) cs2.checked = true;
       renderPatientInputs(); renderDiseaseChips(); renderSelected(); renderDrugList(); renderFlags();
       $('#results').innerHTML = '<div class="placeholder"><div class="ph-icon">☰</div><h2>等待评估</h2><p>在左侧填写患者特征与用药，点击“评估风险”后在此显示命中条目、风险等级与药学干预建议。</p></div>';
@@ -531,6 +658,14 @@
     });
     $('#btnDemo').addEventListener('click', loadDemo);
     $('#btnPrint').addEventListener('click', function () { window.print(); });
+
+    var qb = $('#btnQr');
+    if (qb) {
+      qb.addEventListener('click', showQr);
+      $('#qrClose').addEventListener('click', function () { $('#qrModal').hidden = true; });
+      $('#qrModal').addEventListener('click', function (e) { if (e.target.id === 'qrModal') this.hidden = true; });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') $('#qrModal').hidden = true; });
+    }
 
     var cs = $('#chkSupp');
     if (cs) {
@@ -561,6 +696,22 @@
     save(); autoEval();
   }
 
+  function showQr() {
+    var url = location.href.split('#')[0];
+    var box = $('#qrBox');
+    $('#qrUrl').textContent = url;
+    if (location.protocol === 'file:') {
+      box.innerHTML = '<p class="qr-warn">当前是本地文件方式打开（file://），二维码无法被手机访问。部署到 GitHub Pages 或其他网址后再点此按钮，二维码会自动生成为当前网址。</p>';
+    } else if (window.qrcode) {
+      var q = window.qrcode(0, 'M');
+      q.addData(url); q.make();
+      box.innerHTML = '<img alt="本页二维码" src="' + q.createDataURL(6, 12) + '">';
+    } else {
+      box.innerHTML = '<p class="qr-warn">二维码组件未加载，请确认 qrcode.js 与 index.html 在同一目录。</p>';
+    }
+    $('#qrModal').hidden = false;
+  }
+
   function loadDemo() {
     state.age = 82; state.sex = 'female'; state.setting = 'outpatient';
     state.crcl = 38; state.egfr = 40;
@@ -575,6 +726,68 @@
     renderPatientInputs(); renderDiseaseChips(); renderSelected(); renderDrugList(); renderFlags();
     evaluateNow();
   }
+
+  /* ---------- 对外接口（供 account.js 使用） ---------- */
+  window.BeersApp = {
+    snapshot: function () {
+      return {
+        age: state.age, sex: state.sex, setting: state.setting,
+        crcl: state.crcl, egfr: state.egfr,
+        diseases: state.diseases.slice(),
+        drugs: state.drugs.slice(),
+        flags: JSON.parse(JSON.stringify(state.flags || {})),
+        supp: state.supp !== false,
+        allergy: state.allergy || '', dxText: state.dxText || ''
+      };
+    },
+    restore: function (p) {
+      if (!p) return;
+      state.age = p.age || ''; state.sex = p.sex || ''; state.setting = p.setting || 'outpatient';
+      state.crcl = (p.crcl == null ? '' : p.crcl); state.egfr = (p.egfr == null ? '' : p.egfr);
+      state.diseases = (p.diseases || []).slice();
+      state.drugs = (p.drugs || []).filter(function (id) { return !!drugById(id); });
+      state.flags = p.flags || {};
+      state.supp = p.supp !== false;
+      state.allergy = p.allergy || ''; state.dxText = p.dxText || '';
+      var cs = $('#chkSupp'); if (cs) cs.checked = state.supp;
+      state.evaluated = true;
+      renderPatientInputs(); renderDiseaseChips(); renderSelected(); renderDrugList(); renderFlags();
+      evaluateNow();
+      save();
+    },
+    evaluate: evaluateNow,
+    toast: toast,
+    title: function () {
+      var d = selectedDrugs();
+      return (state.age ? state.age + ' 岁' : '年龄未填') +
+        ({ male: ' 男', female: ' 女' }[state.sex] || '') +
+        ' · ' + d.length + ' 种药 · ' + state.diseases.length + ' 项疾病';
+    },
+    hasData: function () { return !!(state.drugs.length || state.age || state.diseases.length); },
+    result: function () { return lastRes; },
+    drugList: function () {
+      return selectedDrugs().map(function (d) {
+        return { id: d.id, cn: d.cn, en: d.en, ac: !!d.ac, cat: d.cat || '' };
+      });
+    },
+    diseaseLabels: function () {
+      return state.diseases.map(function (id) {
+        var dz = D.diseases.filter(function (x) { return x.id === id; })[0];
+        return dz ? dz.label : id;
+      });
+    },
+    settingLabel: function () {
+      var s = $('#setting');
+      return s ? (s.options[s.selectedIndex] || {}).text || '' : '';
+    },
+    evaluated: function () { return !!lastRes; },
+    allergy: function () {
+      var A = window.BeersAllergy;
+      return A ? A.evaluate(state.allergy || '', selectedDrugs()) : null;
+    },
+    dxText: function () { return state.dxText || ''; },
+    evaluateNow: evaluateNow
+  };
 
   document.addEventListener('DOMContentLoaded', init);
 })();

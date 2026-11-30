@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Beers 2023 · 老年潜在不适当用药风险筛查</title>
 <meta name="description" content="基于 2023 AGS Beers Criteria 的老年用药风险筛查工具：选择疾病与用药，输出风险条目、等级与药学干预建议。">
 <style>
@@ -37,6 +38,18 @@ a:hover{text-decoration:underline}
 .tb-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .tb-chip{font-size:12px;padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.25)}
 .tb-link{font-size:13px;color:#fff;border-bottom:1px dashed rgba(255,255,255,.6);white-space:nowrap;padding-bottom:2px}
+.tb-actions{display:flex;flex-direction:column;align-items:flex-end;gap:9px}
+.tb-btn{font:inherit;font-size:13px;color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:4px 13px;cursor:pointer;white-space:nowrap}
+.tb-btn:hover{background:rgba(255,255,255,.24)}
+.qr-modal[hidden]{display:none !important}
+.qr-modal{position:fixed;inset:0;background:rgba(40,10,20,.45);display:flex;align-items:center;justify-content:center;z-index:99;padding:20px}
+.qr-card{background:#fff;border-radius:14px;padding:22px 24px;max-width:360px;width:100%;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.qr-card h3{margin:0 0 4px;font-size:17px;color:var(--brand)}
+.qr-card .qr-url{font-size:11.5px;color:var(--muted);word-break:break-all;margin:0 0 14px}
+.qr-box img{width:220px;height:220px;image-rendering:pixelated}
+.qr-tip{font-size:11.5px;color:#6b7180;text-align:left;line-height:1.6;margin:12px 0 14px;padding-top:12px;border-top:1px solid var(--line)}
+.qr-warn{font-size:12.5px;color:#8a5a12;background:#fdf4e3;border:1px dashed #eeddb9;border-radius:8px;padding:12px;margin:6px 0}
+.qr-close{font:inherit;font-size:13px;padding:7px 20px;border-radius:999px;border:1px solid var(--line);background:#fafbfc;cursor:pointer}
 .tb-link:hover{text-decoration:none;opacity:.9}
 
 /* ---------- 布局 ---------- */
@@ -277,7 +290,47 @@ footer b{color:#44536a}
   .methods{break-inside:avoid}
   .sec-head{margin-top:14px}
   a{color:#000}
+  #toast{display:none !important}
+  .al-more{display:none !important}
+  .al-card{break-inside:auto}
+  .al-item{break-inside:avoid;page-break-inside:avoid}
 }
+
+/* ---------- 通用项目：过敏史 / 其他诊断 ---------- */
+.gen-box{margin-top:12px;border:1px solid #f0dfe5;border-radius:10px;background:#fdf8f9;padding:10px 11px}
+.gen-head{display:flex;align-items:center;gap:7px;margin-bottom:6px;flex-wrap:wrap}
+.gen-tag{font-size:10.5px;font-weight:700;color:#8a4a5c;background:#fbe4ea;border:1px solid #f0cfd9;border-radius:5px;padding:1px 6px}
+.gen-tip{font-size:10.5px;color:#a39097}
+.gen-box label{display:block;font-size:11.5px;color:var(--muted);margin:7px 0 4px;font-weight:600}
+.gen-box textarea,.gen-box input[type=text]{width:100%;min-width:0;font:inherit;font-size:13px;padding:8px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);outline:none;resize:vertical;box-sizing:border-box}
+.gen-box textarea:focus,.gen-box input[type=text]:focus{border-color:var(--brand-2);box-shadow:0 0 0 3px rgba(179,38,74,.12)}
+.gen-chips{display:flex;flex-wrap:wrap;gap:5px}
+
+/* ---------- 结果区：过敏史交叉提示 ---------- */
+.al-card{border:1px solid #f0d9a8;background:#fffaf0;border-radius:11px;padding:13px 15px 11px;margin:14px 0}
+.al-head{display:flex;align-items:center;gap:9px;margin-bottom:4px;flex-wrap:wrap}
+.al-title{font-size:14.5px;font-weight:800;color:#7a4a0c}
+.al-sub{font-size:11px;color:#a08557;flex:1 1 140px}
+.al-item{padding:10px 0;border-top:1px dashed #efdcb8}
+.al-item:first-of-type{border-top:0;padding-top:2px}
+.al-name{font-size:13.5px;font-weight:700;color:#5b1626;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.al-kw{font-size:10.5px;color:#8a6a2f;background:#fdf1d9;border:1px solid #eeddb9;border-radius:5px;padding:1px 6px;font-weight:600}
+.al-mech{font-size:12px;color:#6b5b47;line-height:1.62;margin:5px 0 6px}
+.al-hits{display:flex;flex-direction:column;gap:5px;margin:6px 0}
+.al-hit{font-size:12.5px;background:#fff;border:1px solid #f0e0c4;border-radius:7px;padding:6px 9px;line-height:1.55}
+.al-hit b{color:#8f1636}
+.al-hit span{color:#8a7a63;font-size:11.5px}
+.al-ok{font-size:12px;color:#4a7a52;background:#f3faf3;border:1px solid #d7ecd9;border-radius:7px;padding:6px 9px}
+.al-adv{font-size:12.5px;color:#5b4a33;line-height:1.7;background:#fff;border-left:3px solid #d8a53f;padding:7px 10px;border-radius:0 6px 6px 0}
+.al-more{margin-top:8px}
+.al-more>summary{cursor:pointer;font-size:11.5px;color:#8a5a12;font-weight:700;list-style:none;outline:none}
+.al-more>summary::-webkit-details-marker{display:none}
+.al-more>summary::before{content:"▸ ";font-weight:700}
+.al-more[open]>summary::before{content:"▾ "}
+.al-g{margin-top:7px;font-size:11.8px;color:#5b4a33;line-height:1.75}
+.al-g>b{font-size:11.8px;color:#7a4a0c}
+.al-g .lv{font-size:10px;padding:0 6px;margin-right:5px}
+.al-g i{font-style:normal;color:#9b8a70;font-size:11px}
 </style>
 </head>
 <body>
@@ -293,7 +346,10 @@ footer b{color:#44536a}
         <span class="tb-chip">表 2–表 8 全量结构化</span>
       </div>
     </div>
-    <a class="tb-link" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12478568/pdf/nihms-1965107.pdf" target="_blank" rel="noopener">原文 PDF（PMC 免费）↗</a>
+    <div class="tb-actions">
+      <button class="tb-btn" id="btnQr" type="button">手机扫码使用</button>
+      <a class="tb-link" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC12478568/pdf/nihms-1965107.pdf" target="_blank" rel="noopener">原文 PDF（PMC 免费）↗</a>
+    </div>
   </div>
 </header>
 
@@ -341,6 +397,14 @@ footer b{color:#44536a}
             <option value="hospice">安宁疗护 / 临终关怀</option>
           </select>
         </div>
+        <div class="gen-box">
+          <div class="gen-head"><span class="gen-tag">通用项目</span><span class="gen-tip">无需登录 · 交叉过敏自动提示</span></div>
+          <label for="allergyText">过敏史（自由填写，多个用“、”分隔）</label>
+          <textarea id="allergyText" rows="2" placeholder="如：青霉素皮试阳性、头孢曲松过敏性休克、磺胺过敏"></textarea>
+          <div class="gen-chips" id="allergyChips"></div>
+          <label for="dxText">其他诊断（自由填写，自动并入诊断行）</label>
+          <input id="dxText" type="text" placeholder="如：2 型糖尿病、慢性肾脏病 3 期">
+        </div>
       </section>
 
       <section class="sec">
@@ -387,11 +451,25 @@ footer b{color:#44536a}
   <p class="foot-note">数据版本：2023 版（第 7 次整体更新）· 仅本地运行，不上传患者数据。</p>
 </footer>
 
+<div class="qr-modal" id="qrModal" hidden>
+  <div class="qr-card">
+    <h3>手机扫码打开</h3>
+    <p class="qr-url" id="qrUrl"></p>
+    <div class="qr-box" id="qrBox"></div>
+    <p class="qr-tip">同一网址可被多台手机、平板、电脑<b>同时打开</b>，各自独立计算；病例只保存在本机浏览器（localStorage），互不干扰、不上传。把二维码发到科室微信群，即可多人同时使用。</p>
+    <button class="qr-close" id="qrClose" type="button">关闭</button>
+  </div>
+</div>
 <div id="toast"></div>
 
 <script src="data.js"></script>
 <script src="supp.js"></script>
 <script src="engine.js"></script>
+<script src="allergy.js"></script>
+<script src="qrcode.js"></script>
 <script src="app.js"></script>
+<script src="docx.js"></script>
+<script src="account.js"></script>
+<script src="export.js"></script>
 </body>
 </html>
